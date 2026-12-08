@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TIMETABLE VERIFIER // 〇✕ TRANSIT TERMINAL</title>
+  <style>
+    :root {
+      --bg-dark: #090b0e;
+      --panel-bg: #11161d;
+      --panel-border: #2a3644;
+      --amber: #ff9d00;
+      --amber-dim: rgba(255, 157, 0, 0.15);
+      --cyan: #00e5ff;
+      --cyan-dim: rgba(0, 229, 255, 0.12);
+      --green: #00ff66;
+      --green-dim: rgba(0, 255, 102, 0.18);
+      --red: #ff2a4b;
+      --red-dim: rgba(255, 42, 75, 0.18);
+      --text-main: #e2e8f0;
+      --text-muted: #7b8a9c;
+      --font-mono: 'Consolas', 'Monaco', 'Courier New', monospace;
+      --font-sans: 'Hiragino Kaku Gothic ProN', 'Meiryo', sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      border-radius: 0 !important;
+    }
+
+    body {
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 16px;
+      background-image:
+        linear-gradient(rgba(42, 54, 68, 0.18) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(42, 54, 68, 0.18) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+
+    .terminal-frame {
+      width: 100%;
+      max-width: 900px;
+      background: var(--panel-bg);
+      border: 2px solid var(--panel-border);
+      box-shadow: 0 0 30px rgba(0, 0, 0, 0.85), inset 0 0 15px rgba(0, 0, 0, 0.6);
+      position: relative;
+      clip-path: polygon(
+        0 16px, 16px 0,
+        calc(100% - 16px) 0, 100% 16px,
+        100% calc(100% - 16px), calc(100% - 16px) 100%,
+        16px 100%, 0 calc(100% - 16px)
+      );
+    }
+
+    .top-bar {
+      background: #07090c;
+      border-bottom: 2px solid var(--panel-border);
+      padding: 12px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      letter-spacing: 0.08em;
+    }
+
+    .sys-title {
+      color: var(--amber);
+      font-weight: bold;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      text-shadow: 0 0 8px rgba(255, 157, 0, 0.5);
+    }
+
+    .status-led {
+      width: 10px;
+      height: 10px;
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+      display: inline-block;
+    }
+
+    .hud-stats {
+      display: flex;
+      gap: 20px;
+      color: var(--cyan);
+    }
+
+    .hud-stats span strong {
+      color: #fff;
+      font-size: 1rem;
+    }
+
+    .segment-bar {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+      padding: 8px 24px;
+      background: #0c1015;
+      border-bottom: 1px solid var(--panel-border);
+    }
+
+    .segment {
+      height: 6px;
+      background: #1d2631;
+      transition: background 0.2s, box-shadow 0.2s;
+    }
+    .segment.active { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+    .segment.correct { background: var(--green); }
+    .segment.wrong { background: var(--red); }
+
+    .screen-body {
+      padding: 22px;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .start-screen {
+      text-align: center;
+      padding: 40px 16px;
+    }
+
+    .start-badge {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      color: var(--amber);
+      border: 1px solid var(--amber);
+      background: var(--amber-dim);
+      padding: 4px 12px;
+      margin-bottom: 16px;
+      letter-spacing: 0.15em;
+    }
+
+    .start-title {
+      font-family: var(--font-mono);
+      font-size: clamp(1.8rem, 4.5vw, 2.8rem);
+      letter-spacing: 0.1em;
+      color: #fff;
+      text-shadow: 0 0 12px rgba(0, 229, 255, 0.35);
+      margin-bottom: 12px;
+    }
+
+    .start-sub {
+      color: var(--text-muted);
+      font-size: 0.95rem;
+      margin-bottom: 36px;
+      line-height: 1.6;
+    }
+
+    .mech-btn {
+      background: var(--amber-dim);
+      color: var(--amber);
+      border: 2px solid var(--amber);
+      font-family: var(--font-mono);
+      font-size: 1.05rem;
+      font-weight: bold;
+      letter-spacing: 0.1em;
+      padding: 14px 36px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+    }
+
+    .mech-btn:hover {
+      background: var(--amber);
+      color: #090b0e;
+      box-shadow: 0 0 16px rgba(255, 157, 0, 0.6);
+    }
+
+    .monitor-wrapper {
+      position: relative;
+      background: #050709;
+      border: 2px solid var(--panel-border);
+      margin-bottom: 18px;
+      min-height: 220px;
+      max-height: 60vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      overflow: hidden;
+      padding: 8px;
+    }
+
+    .monitor-wrapper::before,
+    .monitor-wrapper::after {
+      content: "";
+      position: absolute;
+      width: 16px;
+      height: 16px;
+      border: 2px solid var(--cyan);
+      pointer-events: none;
+      z-index: 4;
+    }
+    .monitor-wrapper::before {
+      top: 6px;
+      left: 6px;
+      border-right: none;
+      border-bottom: none;
+    }
+    .monitor-wrapper::after {
+      bottom: 6px;
+      right: 6px;
+      border-left: none;
+      border-top: none;
+    }
+
+    .monitor-hud-top {
+      position: absolute;
+      top: 8px;
+      right: 10px;
+      display: flex;
+      gap: 8px;
+      z-index: 5;
+    }
+
+    .mode-badge {
+      background: rgba(5, 7, 9, 0.9);
+      border: 1px solid var(--amber);
+      color: var(--amber);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      padding: 3px 8px;
+      letter-spacing: 0.08em;
+    }
+
+    .mode-badge.raw-mode {
+      border-color: var(--green);
+      color: var(--green);
+    }
+
+    .toggle-img-btn {
+      background: rgba(5, 7, 9, 0.9);
+      border: 1px solid var(--cyan);
+      color: var(--cyan);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      padding: 3px 8px;
+      cursor: pointer;
+    }
+    .toggle-img-btn:hover {
+      background: var(--cyan);
+      color: #050709;
+    }
+
+    .quiz-image {
+      max-width: 100%;
+      max-height: calc(60vh - 20px);
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      display: block;
+      transition: filter 0.25s ease;
+    }
+
+    .scan-flash {
+      animation: flashReveal 0.45s ease-out;
+    }
+
+    @keyframes flashReveal {
+      0% { filter: brightness(2.5) contrast(1.4); }
+      100% { filter: brightness(1) contrast(1); }
+    }
+
+    .no-signal {
+      font-family: var(--font-mono);
+      color: var(--amber);
+      text-align: center;
+      padding: 32px 20px;
+      border: 1px dashed var(--amber);
+    }
+
+    .question-box {
+      background: #0c1016;
+      border-left: 4px solid var(--amber);
+      border-top: 1px solid var(--panel-border);
+      border-right: 1px solid var(--panel-border);
+      border-bottom: 1px solid var(--panel-border);
+      padding: 14px 18px;
+      margin-bottom: 16px;
+    }
+
+    .question-label {
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      color: var(--amber);
+      margin-bottom: 4px;
+      letter-spacing: 0.1em;
+    }
+
+    .question-text {
+      font-size: 1.15rem;
+      font-weight: bold;
+      line-height: 1.5;
+    }
+
+    .ox-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .ox-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      background: #151c25;
+      border: 2px solid var(--panel-border);
+      padding: 16px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+    }
+
+    .ox-symbol {
+      font-family: var(--font-mono);
+      font-size: 2.2rem;
+      font-weight: bold;
+      line-height: 1;
+    }
+
+    .ox-label {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      letter-spacing: 0.15em;
+    }
+
+    .ox-btn.btn-o { color: var(--cyan); }
+    .ox-btn.btn-o:hover:not(:disabled) {
+      background: var(--cyan-dim);
+      border-color: var(--cyan);
+      box-shadow: 0 0 16px rgba(0, 229, 255, 0.35);
+    }
+
+    .ox-btn.btn-x { color: var(--amber); }
+    .ox-btn.btn-x:hover:not(:disabled) {
+      background: var(--amber-dim);
+      border-color: var(--amber);
+      box-shadow: 0 0 16px rgba(255, 157, 0, 0.35);
+    }
+
+    .ox-btn:disabled {
+      cursor: default;
+      opacity: 0.45;
+    }
+
+    .ox-btn.is-correct {
+      opacity: 1;
+      background: var(--green-dim);
+      border-color: var(--green);
+      color: var(--green);
+      box-shadow: inset 0 0 16px rgba(0, 255, 102, 0.3);
+    }
+
+    .ox-btn.is-wrong {
+      opacity: 1;
+      background: var(--red-dim);
+      border-color: var(--red);
+      color: var(--red);
+    }
+
+    .feedback-panel {
+      margin-top: 16px;
+      padding: 16px 20px;
+      background: #0a0e13;
+      border: 1px solid var(--panel-border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .feedback-status {
+      font-family: var(--font-mono);
+      font-weight: bold;
+      font-size: 1.05rem;
+      margin-bottom: 4px;
+    }
+    .feedback-status.ok { color: var(--green); }
+    .feedback-status.ng { color: var(--red); }
+
+    .feedback-truth {
+      font-size: 0.95rem;
+      color: var(--text-main);
+      line-height: 1.4;
+    }
+
+    .result-screen {
+      text-align: center;
+      padding: 24px 12px;
+    }
+
+    .result-score-box {
+      display: inline-block;
+      border: 2px solid var(--amber);
+      background: #080b0f;
+      padding: 24px 48px;
+      margin: 20px 0;
+      clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+    }
+
+    .result-label {
+      font-family: var(--font-mono);
+      color: var(--cyan);
+      font-size: 0.85rem;
+      letter-spacing: 0.15em;
+    }
+
+    .result-number {
+      font-family: var(--font-mono);
+      font-size: 3.5rem;
+      font-weight: bold;
+      color: var(--amber);
+      text-shadow: 0 0 14px rgba(255, 157, 0, 0.5);
+      margin: 6px 0;
+    }
+
+    .result-rank {
+      font-family: var(--font-mono);
+      font-size: 1.1rem;
+      color: var(--green);
+      letter-spacing: 0.1em;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="terminal-frame">
+    <div class="top-bar">
+      <div class="sys-title">
+        <span class="status-led"></span>
+        <span>TIMETABLE VERIFIER // 〇✕</span>
+      </div>
+      <div class="hud-stats">
+        <span>UNIT: <strong id="hud-progress">01/05</strong></span>
+        <span>SCORE: <strong id="hud-score">0</strong></span>
+      </div>
+    </div>
+
+    <div class="segment-bar" id="segment-bar"></div>
+
+    <div class="screen-body">
+      <div id="start-screen" class="start-screen">
+        <div class="start-badge">CLASSIFIED TIMETABLE ANALYSIS // 5 UNITS</div>
+        <h1 class="start-title">TIMETABLE GUESSER</h1>
+        <p class="start-sub">
+          一部にモザイク処理が施された全5問の時刻表を解析せよ。<br>
+          提示されたバス停名と一致するなら「〇」、異なるなら「✕」を選択。<br>
+          回答と同時に元データ（RAW）へ切り替わり、真のバス停名が判明する。
+        </p>
+        <button class="mech-btn" id="start-btn">SYSTEM START // 開始</button>
+      </div>
+
+      <div id="quiz-screen" class="hidden">
+        <div class="monitor-wrapper">
+          <div class="monitor-hud-top">
+            <button id="toggle-img-btn" class="toggle-img-btn hidden">MASK ⇔ RAW 切替</button>
+            <span id="mode-badge" class="mode-badge">IMG: MASKED</span>
+          </div>
+
+          <img id="quiz-img" class="quiz-image" src="" alt="Timetable" />
+
+          <div id="no-signal" class="no-signal hidden">
+            [ NO TIMETABLE SIGNAL ]<br>
+            <small id="missing-path">imgmask/01.jpg が見つかりません</small>
+          </div>
+        </div>
+
+        <div class="question-box">
+          <div class="question-label" id="question-code">DIAGRAM 01 / 05</div>
+          <div class="question-text" id="question-text">問題文</div>
+        </div>
+
+        <div class="ox-grid">
+          <button class="ox-btn btn-o" id="btn-true">
+            <span class="ox-symbol">〇</span>
+            <span class="ox-label">TRUE // 一致する</span>
+          </button>
+          <button class="ox-btn btn-x" id="btn-false">
+            <span class="ox-symbol">✕</span>
+            <span class="ox-label">FALSE // 異なる</span>
+          </button>
+        </div>
+
+        <div id="feedback-panel" class="feedback-panel hidden">
+          <div>
+            <div id="feedback-status" class="feedback-status"></div>
+            <div id="feedback-truth" class="feedback-truth"></div>
+          </div>
+          <button class="mech-btn" id="next-btn" style="padding: 10px 24px; font-size: 0.95rem;">
+            NEXT >>
+          </button>
+        </div>
+      </div>
+
+      <div id="result-screen" class="result-screen hidden">
+        <div class="start-badge">ANALYSIS COMPLETE</div>
+        <h2 class="start-title" style="font-size: 2rem;">EVALUATION REPORT</h2>
+
+        <div class="result-score-box">
+          <div class="result-label">FINAL ACCURACY SCORE</div>
+          <div class="result-number" id="final-score">0 / 5</div>
+          <div class="result-rank" id="final-rank">RANK: TRAINEE</div>
+        </div>
+
+        <div>
+          <button class="mech-btn" id="retry-btn">REBOOT SYSTEM // 再挑戦</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const QUIZ_DATA = [
+      {
+        maskImg: "imgmask/01.jpg",
+        rawImg:  "imgraw/01.jpg",
+        question: "これは「宇治山田駅前01番のりば」である？",
+        answer: false,
+        truth: "正解は ✕ ！実際のバス停は「伊勢市駅前01番のりば」でした。"
+      },
+      {
+        maskImg: "imgmask/02.jpg",
+        rawImg:  "imgraw/02.jpg",
+        question: "これは「スメールのりば」である？",
+        answer: true,
+        truth: "正解は 〇 ！その通り「スメールのりば」でした。"
+      },
+      {
+        maskImg: "imgmask/03.jpg",
+        rawImg:  "imgraw/03.jpg",
+        question: "これは「栄10番のりば」である？",
+        answer: false,
+        truth: "正解は ✕ ！実際のバス停は「名古屋名鉄バスセンター22番のりば」でした。"
+      },
+      {
+        maskImg: "imgmask/04.jpg",
+        rawImg:  "imgraw/04.jpg",
+        question: "これは「磯部バスセンター02番のりば」である？",
+        answer: false,
+        truth: "正解は ✕ ！実際のバス停は「益生駅前01のりば」でした。"
+      },
+      {
+        maskImg: "imgmask/05.jpg",
+        rawImg:  "imgraw/05.jpg",
+        question: "これは「水源地前バス停」である？",
+        answer: false,
+        truth: "正解は ✕ ！実際のバス停は「月ケ瀬温泉口01のりば」でした。"
+      }
+    ];
+
+    let currentIndex = 0;
+    let score = 0;
+    let resultsHistory = [];
+    let isShowingRaw = false;
+
+    const startScreen = document.getElementById("start-screen");
+    const quizScreen = document.getElementById("quiz-screen");
+    const resultScreen = document.getElementById("result-screen");
+
+    const hudProgress = document.getElementById("hud-progress");
+    const hudScore = document.getElementById("hud-score");
+    const segmentBar = document.getElementById("segment-bar");
+
+    const modeBadge = document.getElementById("mode-badge");
+    const toggleImgBtn = document.getElementById("toggle-img-btn");
+    const quizImg = document.getElementById("quiz-img");
+    const noSignal = document.getElementById("no-signal");
+    const missingPath = document.getElementById("missing-path");
+
+    const questionCode = document.getElementById("question-code");
+    const questionText = document.getElementById("question-text");
+    const btnTrue = document.getElementById("btn-true");
+    const btnFalse = document.getElementById("btn-false");
+
+    const feedbackPanel = document.getElementById("feedback-panel");
+    const feedbackStatus = document.getElementById("feedback-status");
+    const feedbackTruth = document.getElementById("feedback-truth");
+    const nextBtn = document.getElementById("next-btn");
+
+    function renderSegments() {
+      segmentBar.style.gridTemplateColumns = `repeat(${QUIZ_DATA.length}, 1fr)`;
+      segmentBar.innerHTML = "";
+      for (let i = 0; i < QUIZ_DATA.length; i++) {
+        const seg = document.createElement("div");
+        seg.className = "segment";
+        if (resultsHistory[i] === true) seg.classList.add("correct");
+        else if (resultsHistory[i] === false) seg.classList.add("wrong");
+        else if (i === currentIndex && !quizScreen.classList.contains("hidden")) seg.classList.add("active");
+        segmentBar.appendChild(seg);
+      }
+    }
+
+    function setDisplayImage(srcPath, rawMode, withFlash = false) {
+      isShowingRaw = rawMode;
+      quizImg.classList.remove("hidden", "scan-flash");
+      noSignal.classList.add("hidden");
+
+      if (withFlash) {
+        void quizImg.offsetWidth;
+        quizImg.classList.add("scan-flash");
+      }
+
+      quizImg.src = srcPath;
+      quizImg.onerror = () => {
+        quizImg.classList.add("hidden");
+        noSignal.classList.remove("hidden");
+        missingPath.textContent = `${srcPath} が見つかりません`;
+      };
+
+      if (rawMode) {
+        modeBadge.textContent = "IMG: RAW (DECLASSIFIED)";
+        modeBadge.classList.add("raw-mode");
+      } else {
+        modeBadge.textContent = "IMG: MASKED";
+        modeBadge.classList.remove("raw-mode");
+      }
+    }
+
+    function startGame() {
+      currentIndex = 0;
+      score = 0;
+      resultsHistory = [];
+      hudScore.textContent = "0";
+      startScreen.classList.add("hidden");
+      resultScreen.classList.add("hidden");
+      quizScreen.classList.remove("hidden");
+      loadQuestion();
+    }
+
+    function loadQuestion() {
+      const q = QUIZ_DATA[currentIndex];
+      const numStr = String(currentIndex + 1).padStart(2, "0");
+      const totalStr = String(QUIZ_DATA.length).padStart(2, "0");
+
+      hudProgress.textContent = `${numStr}/${totalStr}`;
+      questionCode.textContent = `DIAGRAM ${numStr} / ${totalStr}`;
+      questionText.textContent = q.question;
+
+      toggleImgBtn.classList.add("hidden");
+      setDisplayImage(q.maskImg, false, false);
+
+      btnTrue.disabled = false;
+      btnFalse.disabled = false;
+      btnTrue.className = "ox-btn btn-o";
+      btnFalse.className = "ox-btn btn-x";
+      feedbackPanel.classList.add("hidden");
+      renderSegments();
+    }
+
+    function handleAnswer(userChoice) {
+      const q = QUIZ_DATA[currentIndex];
+      btnTrue.disabled = true;
+      btnFalse.disabled = true;
+
+      setDisplayImage(q.rawImg, true, true);
+      toggleImgBtn.classList.remove("hidden");
+
+      const isCorrect = (userChoice === q.answer);
+      resultsHistory[currentIndex] = isCorrect;
+
+      const selectedBtn = userChoice ? btnTrue : btnFalse;
+      const correctBtn = q.answer ? btnTrue : btnFalse;
+
+      if (isCorrect) {
+        score++;
+        hudScore.textContent = score;
+        selectedBtn.classList.add("is-correct");
+        feedbackStatus.textContent = ">> VERIFIED // 正解";
+        feedbackStatus.className = "feedback-status ok";
+      } else {
+        selectedBtn.classList.add("is-wrong");
+        correctBtn.classList.add("is-correct");
+        feedbackStatus.textContent = `>> MISMATCH // 不正解（正解は ${q.answer ? "〇" : "✕"}）`;
+        feedbackStatus.className = "feedback-status ng";
+      }
+
+      feedbackTruth.textContent = q.truth;
+      nextBtn.textContent = (currentIndex === QUIZ_DATA.length - 1) ? "RESULT >>" : "NEXT >>";
+      feedbackPanel.classList.remove("hidden");
+      renderSegments();
+    }
+
+    toggleImgBtn.addEventListener("click", () => {
+      const q = QUIZ_DATA[currentIndex];
+      if (isShowingRaw) {
+        setDisplayImage(q.maskImg, false, false);
+      } else {
+        setDisplayImage(q.rawImg, true, false);
+      }
+    });
+
+    function nextStep() {
+      currentIndex++;
+      if (currentIndex < QUIZ_DATA.length) {
+        loadQuestion();
+      } else {
+        showResult();
+      }
+    }
+
+    function showResult() {
+      quizScreen.classList.add("hidden");
+      resultScreen.classList.remove("hidden");
+      renderSegments();
+
+      const total = QUIZ_DATA.length;
+      document.getElementById("final-score").textContent = `${score} / ${total}`;
+
+      const ratio = score / total;
+      let rank = "TRAINEE // 主任";
+      if (ratio === 1) rank = "MASTER TIMETABLE ANALYST // 点呼場の神様";
+      else if (ratio >= 0.8) rank = "VETERAN DISPATCHER // 所長";
+      else if (ratio >= 0.6) rank = "REGULAR CREW // 係長";
+
+      document.getElementById("final-rank").textContent = `RANK: ${rank}`;
+    }
+
+    document.getElementById("start-btn").addEventListener("click", startGame);
+    document.getElementById("btn-true").addEventListener("click", () => handleAnswer(true));
+    document.getElementById("btn-false").addEventListener("click", () => handleAnswer(false));
+    document.getElementById("next-btn").addEventListener("click", nextStep);
+    document.getElementById("retry-btn").addEventListener("click", startGame);
+
+    hudProgress.textContent = `01/${String(QUIZ_DATA.length).padStart(2, "0")}`;
+    renderSegments();
+  </script>
+</body>
+</html>
